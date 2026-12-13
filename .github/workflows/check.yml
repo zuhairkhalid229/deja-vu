@@ -1,0 +1,32 @@
+name: check
+on: push
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        ref: [main, fix/6612-dsh-install-paths]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: extensions/dsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: zuhairkhalid229/deja-vu
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Use the fix branch's new test file on base
+        if: matrix.ref == 'main'
+        run: |
+          git fetch origin fix/6612-dsh-install-paths
+          git checkout FETCH_HEAD -- test/win_paths.test.js
+      - run: git log -1 --format='%H %s'
+      - run: node --check index.js && node --check client.js
+      - name: npm test
+        continue-on-error: ${{ matrix.ref == 'main' }}
+        run: npm test
