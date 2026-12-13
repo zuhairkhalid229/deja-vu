@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 
+	"github.com/vshulcz/deja-vu/internal/mark"
 	"github.com/vshulcz/deja-vu/internal/tui"
 )
 
@@ -50,9 +51,12 @@ func (a *tuiApp) handleNews(ev tui.Event) {
 
 func (a *tuiApp) drawNews() {
 	p := a.p
+	// modalBox cuts the box to the screen, so on a short pane the cat goes
+	// when its rows would not fit between the borders.
+	cat := p.W >= 70 && p.H-2 >= len(mark.Body)/2+3
 	w := min(84, p.W-4)
 	tw := w - 4 - 26
-	if p.W < 70 {
+	if !cat {
 		tw = w - 4
 	}
 	lines := make([][]string, 0, len(a.news))
@@ -65,16 +69,21 @@ func (a *tuiApp) drawNews() {
 	}
 	x, y, iw := a.modalBox(w, max(h, 14))
 	right := x + iw
+	foot := y + min(max(h, 14), p.H-2) - 3 // the last row inside the border
 	tx := x
-	if p.W >= 70 {
+	if cat {
 		a.drawCat(x, y+1, wagFrame(a.now))
 		tx = x + 26
 	}
 	cx := p.Put(tx, y+1, "New in deja "+a.newsVer, bold(cText), right)
 	p.Put(cx+2, y+1, "✦", fgs(cAcc), right)
 	ly := y + 3
+items:
 	for _, l := range lines {
 		for i, s := range l {
+			if ly >= foot {
+				break items
+			}
 			if i == 0 {
 				p.Put(tx, ly, "•", fgs(cAcc), right)
 			}
@@ -83,5 +92,5 @@ func (a *tuiApp) drawNews() {
 		}
 		ly++
 	}
-	p.Put(tx, ly, "any key to go on", fgs(cMuted), right)
+	p.Put(tx, min(ly, foot), "any key to go on", fgs(cMuted), right)
 }

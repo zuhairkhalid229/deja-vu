@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/vshulcz/deja-vu/internal/index"
+	"github.com/vshulcz/deja-vu/internal/mark"
 	"github.com/vshulcz/deja-vu/internal/model"
 	"github.com/vshulcz/deja-vu/internal/search"
 	"github.com/vshulcz/deja-vu/internal/termwidth"
@@ -709,6 +710,68 @@ func TestTUIPaletteShortTerminal(t *testing.T) {
 		}
 		if got := strings.Contains(s, hint); got != tc.wantHint {
 			t.Errorf("height %d: hint shown %v, want %v:\n%s", tc.h, got, tc.wantHint, s)
+		}
+	}
+}
+
+// On a short, wide pane the news box is cut to the screen: the cat stays out
+// when its rows do not fit, and the news stops above the prompt, which stays
+// inside the border (#6429).
+func TestTUINewsShortTerminal(t *testing.T) {
+	dir, _ := tuiStore(t)
+	a := newTestTUI(t, dir)
+	a.view = viewList
+	a.news = []string{"First change.", "Second change.", "Third change.", "Fourth change.", "Fifth change."}
+	a.newsVer, a.modal = "9.9.9", modalNews
+	const w = 80
+	bw := min(84, w-4)
+	bx := (w - bw) / 2
+	for _, h := range []int{8, 10, 14, 15, 16, 30} {
+		lines := strings.Split(screen(a.frame(w, h)), "\n")
+		title := -1
+		for i, l := range lines {
+			if strings.Contains(l, "New in deja 9.9.9") {
+				title = i
+				break
+			}
+		}
+		if title < 2 {
+			t.Fatalf("height %d: no title:\n%s", h, strings.Join(lines, "\n"))
+		}
+		top, bottom := title-2, -1
+		for i := title + 1; i < len(lines); i++ {
+			if r := []rune(lines[i]); len(r) > bx && r[bx] == '╰' {
+				bottom = i
+				break
+			}
+		}
+		if bottom < 0 {
+			t.Fatalf("height %d: no bottom border:\n%s", h, strings.Join(lines, "\n"))
+		}
+		if got, want := string([]rune(lines[bottom])[bx:bx+bw]), "╰"+strings.Repeat("─", bw-2)+"╯"; got != want {
+			t.Errorf("height %d: bottom border drawn over: %q", h, got)
+		}
+		foot := -1
+		for i := title + 1; i < bottom; i++ {
+			if strings.Contains(lines[i], "any key to go on") {
+				foot = i
+			}
+		}
+		if foot < 0 {
+			t.Errorf("height %d: prompt not inside the box:\n%s", h, strings.Join(lines, "\n"))
+		}
+		for i := foot + 1; foot >= 0 && i < bottom; i++ {
+			if strings.Contains(lines[i], "•") {
+				t.Errorf("height %d: news below the prompt:\n%s", h, strings.Join(lines, "\n"))
+			}
+		}
+		cat := false
+		for i := top; i <= bottom; i++ {
+			inside := string([]rune(lines[i])[bx : bx+bw])
+			cat = cat || strings.ContainsAny(inside, "▀▄")
+		}
+		if wantCat := h-2 >= len(mark.Body)/2+3; cat != wantCat {
+			t.Errorf("height %d: cat drawn %v, want %v:\n%s", h, cat, wantCat, strings.Join(lines, "\n"))
 		}
 	}
 }
